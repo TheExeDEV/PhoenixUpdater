@@ -1,0 +1,40 @@
+name: Coverage
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install coverage tools
+        run: rustup component add llvm-tools
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Test
+        run: cargo llvm-cov --locked --lcov --output-path coverage.info
+
+      - name: Summary
+        run: cargo llvm-cov report
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.info

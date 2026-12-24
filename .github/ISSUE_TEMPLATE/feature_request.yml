@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea for PhoenixUpdater or a change in how something works
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard today
+      description: The situation where PhoenixUpdater gets in the way or falls short.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it should work. An example command or output makes it clear.
+    validations:
+      required: true

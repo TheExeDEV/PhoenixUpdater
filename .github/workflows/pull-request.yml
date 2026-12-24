@@ -1,0 +1,33 @@
+name: Pull request checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: project rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Code style
+        run: python scripts/check_rules.py
+
+      - name: Version and changelog
+        run: python scripts/release.py check
+
+      - name: Release script tests
+        run: python -m unittest discover -s tests -v

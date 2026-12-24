@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in PhoenixUpdater does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Program output
+      description: Run PhoenixUpdater from a terminal and paste everything it prints. Remove personal folder names if you want.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: PhoenixUpdater version
+      description: The version of the release you downloaded.
+      placeholder: 0.0.1
+    validations:
+      required: true
+
+  - type: input
+    id: discord
+    attributes:
+      label: Discord Phoenix version
+      description: The output of `PhoenixUpdater check`.
+      placeholder: 2.0.102043
+
+  - type: dropdown
+    id: network
+    attributes:
+      label: Connection
+      options:
+        - Direct
+        - Proxy
+        - VPN
+        - Not sure

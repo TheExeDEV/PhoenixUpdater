@@ -1,0 +1,47 @@
+[package]
+name = "phoenix_updater"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+description = "Installs, updates, verifies and starts Discord Phoenix on Windows"
+license = "MIT"
+repository = "https://github.com/TheExeDEV/PhoenixUpdater"
+publish = false
+
+[lib]
+path = "src/PhoenixUpdater/Lib.rs"
+
+[[bin]]
+name = "PhoenixUpdater"
+path = "src/PhoenixUpdater/Program.rs"
+
+[[test]]
+name = "updater"
+path = "tests/Updater.rs"
+
+[dependencies]
+brotli = { version = "9.1.6", default-features = false, features = ["std"] }
+memchr = "2.8.4"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+tar = { version = "0.4.47", default-features = false }
+ureq = "3.6.0"
+windows-sys = { version = "0.101.0", features = [
+	"Win32_Foundation",
+	"Win32_Networking_WinHttp",
+	"Win32_Security_Cryptography",
+	"Win32_Security_Cryptography_Catalog",
+	"Win32_Security_Cryptography_Sip",
+	"Win32_Security_WinTrust",
+	"Win32_System_Console",
+] }
+
+[lints.rust]
+non_camel_case_types = "allow"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

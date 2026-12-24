@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Code style
+        run: python scripts/check_rules.py
+
+      - name: Release script tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Version and changelog
+        run: python scripts/release.py check
+
+      - name: Find an unreleased version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/release.py plan --repository "$GITHUB_REPOSITORY" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Start the program
+        run: target/release/PhoenixUpdater.exe help
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PhoenixUpdater
+          path: target/release/PhoenixUpdater.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: PhoenixUpdater
+          path: release-files
+
+      - name: Checksum
+        working-directory: release-files
+        run: sha256sum PhoenixUpdater.exe > PhoenixUpdater.exe.sha256
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-files/PhoenixUpdater.exe
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          python scripts/release.py notes > notes.md
+          gh release create "v$VERSION" release-files/* --target "$GITHUB_SHA" --title "PhoenixUpdater $VERSION" --notes-file notes.md
