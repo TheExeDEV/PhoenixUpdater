@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
+use std::ops::Range;
 
 #[derive(Debug)]
 pub struct failure
@@ -40,6 +41,47 @@ pub struct installinfo
 	pub package_sha256: String,
 	pub files: Vec<fileinfo>,
 	pub patches: Vec<patchinfo>,
+	#[serde(default)]
+	pub signed: Vec<fileinfo>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum enumitem_architecture
+{
+	X64,
+	Arm64,
+}
+
+#[derive(Clone, Debug)]
+pub struct sectioninfo
+{
+	pub name: String,
+	pub address: u64,
+	pub is_executable: bool,
+	pub file_range: Range<usize>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct pointerinfo
+{
+	pub address: u64,
+	pub target: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct functioninfo
+{
+	pub range: Range<u64>,
+	pub owner: Range<u64>,
+}
+
+pub struct programimage<'a>
+{
+	pub bytes: &'a [u8],
+	pub architecture: enumitem_architecture,
+	pub sections: Vec<sectioninfo>,
+	pub pointers: Vec<pointerinfo>,
+	pub functions: Vec<functioninfo>,
 }
 
 impl failure

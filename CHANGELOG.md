@@ -4,6 +4,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-25
+
+### Added
+
+- Linux x64 build, a single static executable
+- macOS build for Apple Silicon and Intel in one executable
+- `SHA256SUMS.txt` with the checksums of every release file
+
 ## [0.0.1] - 2026-12-24
 
 ### Added

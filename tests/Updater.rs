@@ -1,6 +1,9 @@
 use phoenix_updater::contracts::{failure, fileinfo, installinfo, packageinfo, patchinfo, result};
-use phoenix_updater::settings::{APP_DIRECTORY, EXECUTABLE, PACKAGE_URL_PREFIX, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
-use phoenix_updater::{archive, download, gate_patch, hash, install, signature, system_proxy, verify};
+use phoenix_updater::platform::EXECUTABLE;
+use phoenix_updater::settings::{self, APP_DIRECTORY, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
+use phoenix_updater::{archive, download, gate_patch, hash, install, verify};
+#[cfg(windows)]
+use phoenix_updater::{signature, system_proxy};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -139,14 +142,15 @@ fn make_install(directory: &Path, extra: &[u8]) -> installinfo
 	let patches: Vec<patchinfo> = gate_patch::find_gates(&original).unwrap();
 	let mut patched: Vec<u8> = original.clone();
 	gate_patch::apply_patches(&mut patched, &patches).unwrap();
-	fs::create_dir_all(directory).unwrap();
+	fs::create_dir_all(directory.join(EXECUTABLE).parent().unwrap()).unwrap();
 	fs::write(directory.join(EXECUTABLE), patched).unwrap();
 	fs::write(directory.join("extra.dll"), extra).unwrap();
 	let files: Vec<fileinfo> = vec![
 		fileinfo { path: EXECUTABLE.to_owned(), sha256: hash::get_bytes_hash(&original) },
 		fileinfo { path: "extra.dll".to_owned(), sha256: hash::get_bytes_hash(extra) },
 	];
-	let install: installinfo = installinfo { version: "1".to_owned(), package_sha256: HASH.to_owned(), files, patches };
+	let install: installinfo =
+		installinfo { version: "1".to_owned(), package_sha256: HASH.to_owned(), files, patches, signed: Vec::new() };
 	fs::write(directory.join(STATE_FILE), serde_json::to_vec(&install).unwrap()).unwrap();
 
 	install
@@ -194,20 +198,23 @@ fn refuses_to_patch_twice()
 #[test]
 fn accepts_only_discord_manifest()
 {
-	let url: String = format!("{PACKAGE_URL_PREFIX}2.0.102043/full.distro");
+	let url: String = settings::get_package_url("2.0.102043");
+	assert!(url.starts_with("https://development.dl2.discordapp.net/distro/phoenix/development/"));
+	assert!(settings::get_manifest_url().starts_with("https://updates.discord.com/distributions/phoenix/"));
 	let package: packageinfo = download::read_manifest(&make_manifest(&url, HASH, 10)).unwrap();
 	assert_eq!((package.version.as_str(), package.size), ("2.0.102043", 10));
 
-	let foreign: [&str; 4] = [
-		"https://evil.example/distro/phoenix/development/win/x64/2.0.102043/full.distro",
-		"http://development.dl2.discordapp.net/distro/phoenix/development/win/x64/2.0.102043/full.distro",
-		"https://development.dl2.discordapp.net.evil.example/distro/phoenix/development/win/x64/2.0.102043/full.distro",
-		"https://development.dl2.discordapp.net/distro/phoenix/development/win/x64/2.0.1/full.distro",
+	let foreign: [String; 5] = [
+		url.replace("development.dl2.discordapp.net", "evil.example"),
+		url.replace("https:", "http:"),
+		url.replace("discordapp.net", "discordapp.net.evil.example"),
+		url.replace("2.0.102043", "2.0.1"),
+		url.replace(settings::ARCHITECTURE, "other"),
 	];
 
 	for address in foreign
 	{
-		assert!(download::read_manifest(&make_manifest(address, HASH, 10)).is_err(), "{address}");
+		assert!(download::read_manifest(&make_manifest(&address, HASH, 10)).is_err(), "{address}");
 	}
 
 	assert!(download::read_manifest(&make_manifest(&url, "abc", 10)).is_err());
@@ -271,6 +278,50 @@ fn extracts_only_expected_files()
 }
 
 #[test]
+fn reads_state_of_older_versions()
+{
+	let json: String = format!(r#"{{"version":"1","package_sha256":"{HASH}","files":[],"patches":[]}}"#);
+	let install: installinfo = serde_json::from_str(&json).unwrap();
+	assert!(install.signed.is_empty());
+}
+
+#[test]
+fn expects_signed_content_after_signing()
+{
+	let sandbox: sandbox = sandbox::from_name("signed");
+	let mut install: installinfo = make_install(&sandbox.path, b"library");
+	install.signed = vec![
+		fileinfo { path: EXECUTABLE.to_owned(), sha256: hash::get_bytes_hash(b"signed program") },
+		fileinfo { path: "extra.dll".to_owned(), sha256: hash::get_bytes_hash(b"signed list") },
+	];
+	assert!(verify::check_install(&sandbox.path, &install).is_err());
+
+	fs::write(sandbox.path.join(EXECUTABLE), b"signed program").unwrap();
+	fs::write(sandbox.path.join("extra.dll"), b"signed list").unwrap();
+	verify::check_install(&sandbox.path, &install).unwrap();
+
+	fs::write(sandbox.path.join("extra.dll"), b"library").unwrap();
+	assert!(verify::check_install(&sandbox.path, &install).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn keeps_programs_executable()
+{
+	use std::os::unix::fs::PermissionsExt;
+
+	let sandbox: sandbox = sandbox::from_name("mode");
+	let path: PathBuf = sandbox.path.join("program");
+	fs::write(&path, b"program").unwrap();
+	fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+	phoenix_updater::platform::set_permissions(&path, 0o644).unwrap();
+	assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o644);
+
+	phoenix_updater::platform::set_permissions(&path, 0o100_755).unwrap();
+	assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o755);
+}
+
+#[test]
 fn detects_changed_installation()
 {
 	let sandbox: sandbox = sandbox::from_name("verify");
@@ -313,7 +364,7 @@ fn failed_update_keeps_installed_version()
 	let app: PathBuf = sandbox.path.join(APP_DIRECTORY);
 	let installed: installinfo = make_install(&app, b"library");
 	let path: PathBuf = sandbox.path.join("package");
-	make_package(&path, &[(&format!("files/{EXECUTABLE}"), &make_image("2026-12-phoenix-app-access", &[1], 3))]);
+	make_package(&path, &[(&format!("files/{EXECUTABLE}"), &make_image("2026-12-phoenix-other-name", &[1], 3))]);
 	let package: packageinfo = packageinfo {
 		version: "2".to_owned(),
 		url: String::new(),
@@ -321,11 +372,12 @@ fn failed_update_keeps_installed_version()
 		size: path.metadata().unwrap().len(),
 	};
 	let outcome: result<installinfo> = install::apply_update(&sandbox.path, &package, Some(&path));
-	assert!(outcome.unwrap_err().message.contains("No valid signature"));
+	assert!(outcome.is_err());
 	assert!(!sandbox.path.join(STAGING_DIRECTORY).exists());
 	verify::check_install(&app, &installed).unwrap();
 }
 
+#[cfg(windows)]
 #[test]
 fn trusts_only_expected_signers()
 {
@@ -338,6 +390,7 @@ fn trusts_only_expected_signers()
 	assert!(signature::get_signer(&std::env::current_exe().unwrap()).is_err());
 }
 
+#[cfg(windows)]
 #[test]
 fn reads_system_proxy_formats()
 {

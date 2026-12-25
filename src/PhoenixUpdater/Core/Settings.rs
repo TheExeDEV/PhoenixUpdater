@@ -1,11 +1,7 @@
+use crate::platform;
 use std::time::Duration;
 
-pub const MANIFEST_URL: &str = concat!(
-	"https://updates.discord.com/distributions/phoenix/manifests/latest",
-	"?platform=win&arch=x64&channel=development"
-);
-pub const PACKAGE_URL_PREFIX: &str = "https://development.dl2.discordapp.net/distro/phoenix/development/win/x64/";
-pub const PACKAGE_URL_SUFFIX: &str = "/full.distro";
+pub const ARCHITECTURE: &str = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
 pub const MANIFEST_SIZE_LIMIT: u64 = 1024 * 1024;
 pub const PACKAGE_SIZE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 pub const UNPACKED_SIZE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
@@ -22,7 +18,22 @@ pub const PREVIOUS_DIRECTORY: &str = "DiscordPhoenix.previous";
 pub const PACKAGE_FILE: &str = "DiscordPhoenix.package";
 pub const LOCK_FILE: &str = "DiscordPhoenix.lock";
 pub const STATE_FILE: &str = "phoenix-updater.json";
-pub const EXECUTABLE: &str = "DiscordDevelopment.exe";
 
 pub const DISCORD_ORGANIZATION: &str = "Discord Inc.";
 pub const MICROSOFT_ORGANIZATION: &str = "Microsoft Corporation";
+
+pub fn get_manifest_url() -> String
+{
+	format!(
+		"https://updates.discord.com/distributions/phoenix/manifests/latest?platform={}&arch={ARCHITECTURE}&channel=development",
+		platform::NAME
+	)
+}
+
+pub fn get_package_url(version: &str) -> String
+{
+	format!(
+		"https://development.dl2.discordapp.net/distro/phoenix/development/{}/{ARCHITECTURE}/{version}/full.distro",
+		platform::NAME
+	)
+}

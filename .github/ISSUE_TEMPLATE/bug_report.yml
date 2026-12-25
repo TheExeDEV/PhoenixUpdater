@@ -24,7 +24,19 @@ body:
     attributes:
       label: PhoenixUpdater version
       description: The version of the release you downloaded.
-      placeholder: 0.0.1
+      placeholder: 0.0.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows x64
+        - Linux x64
+        - macOS on Apple Silicon
+        - macOS on Intel
     validations:
       required: true
 

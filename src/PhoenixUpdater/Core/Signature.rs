@@ -1,5 +1,6 @@
 use crate::contracts::{failure, result};
-use crate::settings::{DISCORD_ORGANIZATION, EXECUTABLE, MICROSOFT_ORGANIZATION};
+use crate::platform::EXECUTABLE;
+use crate::settings::{DISCORD_ORGANIZATION, MICROSOFT_ORGANIZATION};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::ptr;

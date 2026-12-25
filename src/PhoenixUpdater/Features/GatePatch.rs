@@ -1,31 +1,43 @@
-use crate::contracts::{failure, patchinfo, result};
-use crate::pe_image::{peimage, read_u32, read_u64, sectioninfo};
+use crate::contracts::{enumitem_architecture, failure, functioninfo, patchinfo, programimage, result, sectioninfo};
+use crate::program_image::{get_file_offset, read_image, read_u32, read_u64};
 use memchr::{memchr_iter, memmem};
 use std::collections::{BTreeSet, HashSet};
-use std::ops::Range;
+
+type finder = fn(&[u8], u64, &HashSet<u64>) -> result<Vec<u64>>;
 
 const EXPERIMENT_MARKER: &[u8] = b"-phoenix-app-access";
 const DESKTOP_SUFFIX: &[u8] = b"-desktop";
 const DATE_PATTERN: &[u8] = b"0000-00";
-const POINTER_SIZE: usize = 8;
-const SLICE_SIZE: usize = 16;
+const POINTER_SIZE: u64 = 8;
+const SLICE_SIZE: u64 = 16;
 const MAX_TREATMENTS: u64 = 16;
 const MAX_GATES: usize = 4;
+
 const LEA_OPCODE: u8 = 0x8d;
 const LEA_LENGTH: usize = 7;
 const LEA_PREFIXES: [u8; 2] = [0x48, 0x4c];
-const RETURN_TRUE: [u8; 3] = [0xb0, 0x01, 0xc3];
+
+const INSTRUCTION_SIZE: usize = 4;
+const PAGE_MASK: u64 = !0xfff;
+const PAGE_INSTRUCTION: u32 = 0x9000_0000;
+const PAGE_INSTRUCTION_MASK: u32 = 0x9f00_0000;
+const ADD_INSTRUCTION: u32 = 0x9100_0000;
+const ADD_INSTRUCTION_MASK: u32 = 0xffc0_0000;
+const REGISTER_MASK: u32 = 0x1f;
+const ADD_DISTANCE: usize = 16;
+
+const RELEVANT_ARCHITECTURES: &[(enumitem_architecture, finder, &[u8])] = &[
+	(enumitem_architecture::X64, find_x64_references, &[0xb0, 0x01, 0xc3]),
+	(enumitem_architecture::Arm64, find_arm64_references, &[0x20, 0x00, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6]),
+];
 
 fn is_date(bytes: &[u8]) -> bool
 {
 	bytes.iter().zip(DATE_PATTERN).all(|(byte, pattern)| if *pattern == b'0' { byte.is_ascii_digit() } else { byte == pattern })
 }
 
-fn find_experiment_names(image: &peimage<'_>, constants: &sectioninfo) -> HashSet<(u64, u64)>
+fn find_section_names(bytes: &[u8], section_address: u64, names: &mut HashSet<(u64, u64)>)
 {
-	let bytes: &[u8] = &image.bytes[constants.file_range.clone()];
-	let mut names: HashSet<(u64, u64)> = HashSet::new();
-
 	for marker in memmem::find_iter(bytes, EXPERIMENT_MARKER)
 	{
 		let Some(start) = marker.checked_sub(DATE_PATTERN.len())
@@ -40,7 +52,7 @@ fn find_experiment_names(image: &peimage<'_>, constants: &sectioninfo) -> HashSe
 		}
 
 		let end: usize = marker + EXPERIMENT_MARKER.len();
-		let address: u64 = constants.address + start as u64;
+		let address: u64 = section_address + start as u64;
 		names.insert((address, (end - start) as u64));
 
 		if bytes[end..].starts_with(DESKTOP_SUFFIX)
@@ -48,40 +60,44 @@ fn find_experiment_names(image: &peimage<'_>, constants: &sectioninfo) -> HashSe
 			names.insert((address, (end - start + DESKTOP_SUFFIX.len()) as u64));
 		}
 	}
+}
+
+fn find_experiment_names(image: &programimage<'_>) -> HashSet<(u64, u64)>
+{
+	let mut names: HashSet<(u64, u64)> = HashSet::new();
+
+	for section in image.sections.iter().filter(|section| !section.is_executable)
+	{
+		find_section_names(&image.bytes[section.file_range.clone()], section.address, &mut names);
+	}
 
 	names
 }
 
-fn find_definitions(image: &peimage<'_>, constants: &sectioninfo, names: &HashSet<(u64, u64)>) -> result<HashSet<u64>>
+fn read_length(image: &programimage<'_>, pointer: u64) -> Option<u64>
 {
-	let mut definitions: HashSet<u64> = HashSet::new();
-	let addresses: Range<u64> = constants.address..constants.address + constants.file_range.len() as u64;
+	let offset: usize = get_file_offset(&image.sections, pointer + POINTER_SIZE, POINTER_SIZE as usize).ok()?;
 
-	for offset in (constants.file_range.start + SLICE_SIZE..constants.file_range.end.saturating_sub(SLICE_SIZE - 1)).step_by(POINTER_SIZE)
-	{
-		let pointer: u64 = read_u64(image.bytes, offset)?;
-
-		if !addresses.contains(&pointer) || !names.contains(&(pointer, read_u64(image.bytes, offset + POINTER_SIZE)?))
-		{
-			continue;
-		}
-
-		let start: usize = offset - SLICE_SIZE;
-		let treatments: u64 = read_u64(image.bytes, start)?;
-		let treatment_count: u64 = read_u64(image.bytes, start + POINTER_SIZE)?;
-
-		if addresses.contains(&treatments) && (1..=MAX_TREATMENTS).contains(&treatment_count)
-		{
-			definitions.insert(constants.address + (start - constants.file_range.start) as u64);
-		}
-	}
-
-	Ok(definitions)
+	read_u64(image.bytes, offset).ok()
 }
 
-fn find_references(image: &peimage<'_>, code: &sectioninfo, targets: &HashSet<u64>) -> result<Vec<u64>>
+fn find_definitions(image: &programimage<'_>, names: &HashSet<(u64, u64)>) -> HashSet<u64>
 {
-	let bytes: &[u8] = &image.bytes[code.file_range.clone()];
+	let addresses: HashSet<u64> = names.iter().map(|(address, _)| *address).collect();
+
+	image
+		.pointers
+		.iter()
+		.filter(|pointer| addresses.contains(&pointer.target))
+		.filter(|pointer| read_length(image, pointer.address).is_some_and(|length| names.contains(&(pointer.target, length))))
+		.filter_map(|pointer| pointer.address.checked_sub(SLICE_SIZE))
+		.filter(|start| image.get_pointer(*start).is_some())
+		.filter(|start| read_length(image, *start).is_some_and(|count| (1..=MAX_TREATMENTS).contains(&count)))
+		.collect()
+}
+
+fn find_x64_references(bytes: &[u8], address: u64, targets: &HashSet<u64>) -> result<Vec<u64>>
+{
 	let mut references: Vec<u64> = Vec::new();
 
 	for opcode in memchr_iter(LEA_OPCODE, bytes)
@@ -96,7 +112,7 @@ fn find_references(image: &peimage<'_>, code: &sectioninfo, targets: &HashSet<u6
 			continue;
 		}
 
-		let start: u64 = code.address + opcode as u64 - 1;
+		let start: u64 = address + opcode as u64 - 1;
 		let displacement: i64 = i64::from(read_u32(bytes, opcode + 2)?.cast_signed());
 
 		if targets.contains(&(start + LEA_LENGTH as u64).wrapping_add_signed(displacement))
@@ -108,26 +124,75 @@ fn find_references(image: &peimage<'_>, code: &sectioninfo, targets: &HashSet<u6
 	Ok(references)
 }
 
+fn get_page(instruction: u32, address: u64) -> Option<u64>
+{
+	if instruction & PAGE_INSTRUCTION_MASK != PAGE_INSTRUCTION
+	{
+		return None;
+	}
+
+	let pages: u32 = (instruction >> 5 & 0x7_ffff) << 2 | instruction >> 29 & 3;
+	let displacement: i64 = i64::from((pages << 11).cast_signed() >> 11) << 12;
+
+	Some((address & PAGE_MASK).wrapping_add_signed(displacement))
+}
+
+fn find_arm64_references(bytes: &[u8], address: u64, targets: &HashSet<u64>) -> result<Vec<u64>>
+{
+	let pages: HashSet<u64> = targets.iter().map(|target| target & PAGE_MASK).collect();
+	let instructions: Vec<u32> =
+		bytes.as_chunks::<INSTRUCTION_SIZE>().0.iter().map(|chunk| u32::from_le_bytes(*chunk)).collect();
+	let mut references: Vec<u64> = Vec::new();
+
+	for (index, instruction) in instructions.iter().enumerate()
+	{
+		let start: u64 = address + (index * INSTRUCTION_SIZE) as u64;
+		let Some(page) = get_page(*instruction, start).filter(|page| pages.contains(page))
+		else
+		{
+			continue;
+		};
+		let is_reference: bool = instructions[index + 1..].iter().take(ADD_DISTANCE).any(|add| {
+			add & ADD_INSTRUCTION_MASK == ADD_INSTRUCTION
+				&& add >> 5 & REGISTER_MASK == instruction & REGISTER_MASK
+				&& targets.contains(&(page + u64::from(add >> 10 & 0xfff)))
+		});
+
+		if is_reference
+		{
+			references.push(start);
+		}
+	}
+
+	Ok(references)
+}
+
 pub fn find_gates(bytes: &[u8]) -> result<Vec<patchinfo>>
 {
-	let image: peimage<'_> = peimage::from_bytes(bytes)?;
-	let constants: &sectioninfo = image.get_section(".rdata")?;
-	let code: &sectioninfo = image.get_section(".text")?;
-	let names: HashSet<(u64, u64)> = find_experiment_names(&image, constants);
-	let definitions: HashSet<u64> = find_definitions(&image, constants, &names)?;
+	let image: programimage<'_> = read_image(bytes)?;
+	let (_, find_references, return_true) = RELEVANT_ARCHITECTURES
+		.iter()
+		.find(|(name, _, _)| *name == image.architecture)
+		.ok_or_else(|| failure::from_message("This processor is not supported"))?;
+	let definitions: HashSet<u64> = find_definitions(&image, &find_experiment_names(&image));
+	let code: Vec<&sectioninfo> = image.sections.iter().filter(|section| section.is_executable).collect();
 	let mut gates: BTreeSet<usize> = BTreeSet::new();
 
-	for reference in find_references(&image, code, &definitions)?
+	for section in &code
 	{
-		let function: Range<u64> = image.get_function(reference)?;
-		let offset: usize = image.get_file_offset(function.start, RETURN_TRUE.len())?;
-
-		if !code.file_range.contains(&offset) || function.end - function.start < RETURN_TRUE.len() as u64
+		for reference in find_references(&bytes[section.file_range.clone()], section.address, &definitions)?
 		{
-			return Err(failure::from_message("The access check is in an unexpected place"));
-		}
+			let function: &functioninfo = image.get_function(reference)?;
+			let offset: usize = get_file_offset(&image.sections, function.owner.start, return_true.len())?;
+			let is_code: bool = code.iter().any(|section| section.file_range.contains(&offset));
 
-		gates.insert(offset);
+			if !is_code || function.owner.end - function.owner.start < return_true.len() as u64
+			{
+				return Err(failure::from_message("The access check is in an unexpected place"));
+			}
+
+			gates.insert(offset);
+		}
 	}
 
 	if gates.is_empty() || gates.len() > MAX_GATES
@@ -142,8 +207,8 @@ pub fn find_gates(bytes: &[u8]) -> result<Vec<patchinfo>>
 		.into_iter()
 		.map(|offset| patchinfo {
 			offset,
-			original: bytes[offset..offset + RETURN_TRUE.len()].to_vec(),
-			patched: RETURN_TRUE.to_vec(),
+			original: bytes[offset..offset + return_true.len()].to_vec(),
+			patched: return_true.to_vec(),
 		})
 		.collect())
 }

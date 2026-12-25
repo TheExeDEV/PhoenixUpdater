@@ -1,5 +1,6 @@
 use crate::contracts::{failure, fileinfo, installinfo, result};
-use crate::settings::{EXECUTABLE, STATE_FILE};
+use crate::platform::EXECUTABLE;
+use crate::settings::STATE_FILE;
 use crate::{archive, gate_patch, hash};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,8 +20,9 @@ pub fn read_install(directory: &Path) -> result<installinfo>
 fn check_file(directory: &Path, install: &installinfo, file: &fileinfo) -> result<()>
 {
 	archive::get_safe_name(&format!("files/{}", file.path))?;
-	let path = directory.join(&file.path);
-	let sha256: String = if file.path == EXECUTABLE
+	let path: PathBuf = directory.join(&file.path);
+	let signed: Option<&fileinfo> = install.signed.iter().find(|signed| signed.path == file.path);
+	let sha256: String = if signed.is_none() && file.path == EXECUTABLE
 	{
 		let mut bytes: Vec<u8> = fs::read(path)?;
 		gate_patch::rem_patches(&mut bytes, &install.patches)?;
@@ -31,7 +33,7 @@ fn check_file(directory: &Path, install: &installinfo, file: &fileinfo) -> resul
 		hash::get_file_hash(&path)?
 	};
 
-	if sha256 != file.sha256
+	if sha256 != signed.unwrap_or(file).sha256
 	{
 		return Err(failure::from_message(format!("File has been changed: {}", file.path)));
 	}

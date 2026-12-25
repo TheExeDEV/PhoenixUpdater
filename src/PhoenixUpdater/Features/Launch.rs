@@ -1,11 +1,11 @@
 use crate::contracts::result;
-use crate::settings::EXECUTABLE;
+use crate::platform;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 pub fn start_app(directory: &Path) -> result<()>
 {
-	Command::new(directory.join(EXECUTABLE))
+	platform::make_launch_command(directory)
 		.current_dir(directory)
 		.stdin(Stdio::null())
 		.stdout(Stdio::null())

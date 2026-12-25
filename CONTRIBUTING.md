@@ -8,10 +8,9 @@ Open an [issue](https://github.com/TheExeDEV/PhoenixUpdater/issues/new/choose) a
 
 ## Building and testing
 
-You need Windows x64, [Rust](https://rustup.rs) 1.100 or newer and Python 3.
+You need Windows, macOS or Linux, [Rust](https://rustup.rs) 1.100 or newer and Python 3.
 
 ```sh
-cargo build --release
 cargo test
 cargo clippy --all-targets -- -D warnings
 python scripts/check_rules.py
@@ -22,7 +21,7 @@ The tests work offline and do not need Discord. Every change in behavior needs a
 
 ## Code style
 
-- One folder per layer: `Core/` for files, downloads and formats, `Features/` for the operations, `Contracts.rs` for the shared types
+- One folder per layer: `Core/` for files, downloads and formats, `Features/` for the operations, `Platforms/` for everything that differs between systems, `Contracts.rs` for the shared types
 - `snake_case` names, functions start with a verb, files are `PascalCase`
 - `result<T>` for anything that can fail
 - No comments in code, names explain it
@@ -45,6 +44,6 @@ The tests work offline and do not need Discord. Every change in behavior needs a
 python scripts/release.py bump patch
 ```
 
-This raises the version and closes the `[Unreleased]` section. Once the change reaches `master`, the release workflow runs the tests, builds the executable and publishes the release. Commits that do not change the version do not make a release.
+This raises the version and closes the `[Unreleased]` section. Once the change reaches `master`, the release workflow runs the tests, builds the executables and publishes the release. Commits that do not change the version do not make a release.
 
 The rules in `.github/rulesets` are applied with `python scripts/apply_rulesets.py`.

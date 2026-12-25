@@ -1,10 +1,9 @@
 use phoenix_updater::contracts::{failure, installinfo, packageinfo, result};
 use phoenix_updater::settings::{APP_DIRECTORY, LOCK_FILE};
-use phoenix_updater::{download, install, launch, verify};
+use phoenix_updater::{download, install, launch, platform, verify};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use windows_sys::Win32::System::Console::GetConsoleProcessList;
 
 type handler = fn(&optionsinfo) -> result<()>;
 
@@ -70,7 +69,7 @@ fn invoke_update(options: &optionsinfo) -> result<()>
 
 	let installed: installinfo = install::apply_update(&options.root, &package, options.package.as_deref())?;
 	let changed: usize = installed.patches.iter().map(|patch| patch.patched.len()).sum();
-	println!("Done: version {}, {changed} bytes changed, everything else matches the original", installed.version);
+	println!("Done: version {}, {changed} bytes of code changed", installed.version);
 
 	Ok(())
 }
@@ -165,13 +164,6 @@ fn invoke_command() -> result<()>
 	invoke(&options)
 }
 
-fn is_console_own() -> bool
-{
-	let mut processes: [u32; 2] = [0; 2];
-
-	unsafe { GetConsoleProcessList(processes.as_mut_ptr(), processes.len() as u32) == 1 }
-}
-
 fn main() -> ExitCode
 {
 	let Err(error) = invoke_command()
@@ -181,7 +173,7 @@ fn main() -> ExitCode
 	};
 	eprintln!("Error: {error}");
 
-	if is_console_own()
+	if platform::is_console_own()
 	{
 		eprintln!("Press Enter to close this window");
 		let _ = std::io::stdin().read_line(&mut String::new());

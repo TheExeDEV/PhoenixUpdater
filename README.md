@@ -1,19 +1,37 @@
 # PhoenixUpdater
 
-A single Windows x64 executable that installs, updates, verifies and starts Discord Phoenix.
+A single executable that installs, updates, verifies and starts Discord Phoenix on Windows, macOS and Linux.
 
 > [!WARNING]
 > PhoenixUpdater removes the client-side Phoenix access check, so the result is a modified client. Modified clients are against the Discord terms of service and can put your account at risk. This project is not affiliated with Discord.
 
 ## Install
 
-1. Download `PhoenixUpdater.exe` from the [latest release](https://github.com/TheExeDEV/PhoenixUpdater/releases/latest).
-2. Put it in a folder of its own.
-3. Start it. Discord Phoenix is installed into a `DiscordPhoenix` folder next to it.
+Put the program in a folder of its own. Discord Phoenix is installed into a `DiscordPhoenix` folder next to it.
 
-Start `PhoenixUpdater.exe` every time you want to open Discord Phoenix. It updates the app first when there is a new version.
+### Windows x64
 
-Every release is built by GitHub Actions from this repository. To confirm where a downloaded file came from:
+Download `PhoenixUpdater.exe` from the [latest release](https://github.com/TheExeDEV/PhoenixUpdater/releases/latest) and start it.
+
+### Linux x64
+
+```sh
+mkdir -p ~/PhoenixUpdater && cd ~/PhoenixUpdater
+curl -fL https://github.com/TheExeDEV/PhoenixUpdater/releases/latest/download/PhoenixUpdater-linux-x64.tar.gz | tar -xz
+./PhoenixUpdater
+```
+
+### macOS 13 or newer, Apple Silicon and Intel
+
+```sh
+mkdir -p ~/PhoenixUpdater && cd ~/PhoenixUpdater
+curl -fL https://github.com/TheExeDEV/PhoenixUpdater/releases/latest/download/PhoenixUpdater-macos.tar.gz | tar -xz
+./PhoenixUpdater
+```
+
+Start PhoenixUpdater every time you want to open Discord Phoenix. It updates the app first when there is a new version.
+
+Every release is built by GitHub Actions from this repository. To confirm where a downloaded file came from, pass its name:
 
 ```sh
 gh attestation verify PhoenixUpdater.exe --repo TheExeDEV/PhoenixUpdater
@@ -34,31 +52,36 @@ gh attestation verify PhoenixUpdater.exe --repo TheExeDEV/PhoenixUpdater
 | `--directory FOLDER` | Where Discord Phoenix is installed |
 | `--package full.distro` | Use an already downloaded Discord package |
 
-The Windows proxy settings and the `HTTPS_PROXY` variable are respected.
+The `HTTPS_PROXY` variable is respected on every system, and the system proxy settings on Windows.
 
 ## How it works
 
 1. Reads the version manifest from `updates.discord.com`.
 2. Downloads the package from `development.dl2.discordapp.net` over HTTPS. Redirects and other addresses are rejected.
 3. Checks the SHA-256 of the package before unpacking it.
-4. Checks the digital signature of every executable and library. Only Discord and Microsoft are accepted.
-5. Replaces the first 3 bytes of each function that checks Phoenix access. An unfamiliar build is refused.
-6. Compares the result with the original files and swaps the versions. The previous version stays in `DiscordPhoenix.previous`.
+4. Checks the digital signatures. Windows accepts only Discord and Microsoft, macOS only Discord. Discord does not sign its Linux files, so there the SHA-256 is the only check.
+5. Replaces the first instructions of the functions that read the Phoenix access experiment. An unfamiliar build is refused.
+6. Compares the result with the original files.
+7. On macOS, signs the changed app locally, because Apple Silicon does not start changed programs otherwise.
+8. Swaps the versions. The previous version stays in `DiscordPhoenix.previous`.
 
 It does not read Discord accounts or tokens, change the registry, request administrator rights or send any data of its own.
 
 ## Limitations
 
-- The signature of `DiscordDevelopment.exe` is no longer valid after patching.
+- The Discord signature of the main program is no longer valid after patching.
+- On macOS the changed app loses access to the Discord keychain items, so you may have to sign in again. Camera, microphone and screen recording permissions are asked again after an update.
+- Discord has its own integrity checks, and its crash reports can show that the client was changed. PhoenixUpdater does not touch them.
+- There is no ARM build for Linux, because Discord does not update its own.
 - If Discord moves the access check to the server, the patch stops working.
 
 ## Build
 
-Install [Rust](https://rustup.rs), then run:
+Install [Rust](https://rustup.rs) and Python 3, on Linux also `musl-tools`, then run:
 
 ```sh
-cargo build --release
 cargo test
+python scripts/build.py
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the project rules and [CHANGELOG.md](CHANGELOG.md) for the changes.

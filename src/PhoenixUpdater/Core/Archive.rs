@@ -1,5 +1,5 @@
 use crate::contracts::{failure, fileinfo, result};
-use crate::hash;
+use crate::{hash, platform};
 use crate::settings::{BUFFER_SIZE, UNPACKED_SIZE_LIMIT};
 use brotli::Decompressor;
 use sha2::{Digest, Sha256};
@@ -95,6 +95,7 @@ pub fn extract_package(package: &Path, directory: &Path) -> result<Vec<fileinfo>
 		}
 
 		let sha256: String = extract_entry(&mut entry, &destination)?;
+		platform::set_permissions(&destination, entry.header().mode()?)?;
 		files.push(fileinfo { path: name, sha256 });
 	}
 

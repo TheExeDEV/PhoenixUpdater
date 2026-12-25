@@ -1,13 +1,11 @@
 use crate::contracts::{failure, packageinfo, result};
-use crate::hash;
-use crate::settings;
-use crate::system_proxy;
+use crate::{hash, platform, settings};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
-use ureq::{Agent, Body, http::Response};
+use ureq::{Agent, Body, Proxy, http::Response};
 
 #[derive(Deserialize)]
 struct manifestinfo
@@ -26,10 +24,12 @@ struct manifestpackageinfo
 
 fn make_agent() -> Agent
 {
+	let proxy: Option<Proxy> = Proxy::try_from_env().or_else(|| Proxy::new(&platform::get_system_proxy()?).ok());
+
 	Agent::config_builder()
 		.https_only(true)
 		.max_redirects(0)
-		.proxy(system_proxy::get_proxy())
+		.proxy(proxy)
 		.timeout_connect(Some(settings::CONNECT_TIMEOUT))
 		.timeout_recv_response(Some(settings::RESPONSE_TIMEOUT))
 		.timeout_recv_body(Some(settings::BODY_TIMEOUT))
@@ -54,9 +54,8 @@ pub fn read_manifest(json: &str) -> result<packageinfo>
 	let manifest: manifestinfo = serde_json::from_str(json)?;
 	let package: manifestpackageinfo = manifest.full;
 	let version: String = package.host_version.iter().map(u32::to_string).collect::<Vec<String>>().join(".");
-	let expected_url: String = format!("{}{version}{}", settings::PACKAGE_URL_PREFIX, settings::PACKAGE_URL_SUFFIX);
 
-	if version.is_empty() || package.url != expected_url
+	if version.is_empty() || package.url != settings::get_package_url(&version)
 	{
 		return Err(failure::from_message(format!("The manifest points to an unexpected address: {}", package.url)));
 	}
@@ -80,7 +79,7 @@ pub fn read_manifest(json: &str) -> result<packageinfo>
 pub fn get_latest_package() -> result<packageinfo>
 {
 	let json: String =
-		get_response(settings::MANIFEST_URL)?.body_mut().with_config().limit(settings::MANIFEST_SIZE_LIMIT).read_to_string()?;
+		get_response(&settings::get_manifest_url())?.body_mut().with_config().limit(settings::MANIFEST_SIZE_LIMIT).read_to_string()?;
 
 	read_manifest(&json)
 }

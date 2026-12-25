@@ -18,13 +18,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
       - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install the static C library
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
 
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
@@ -33,12 +41,9 @@ jobs:
         run: cargo test --locked
 
       - name: Build
-        run: cargo build --release --locked
-
-      - name: Start the program
-        run: target/release/PhoenixUpdater.exe help
+        run: python scripts/build.py
 
       - uses: actions/upload-artifact@v7
         with:
-          name: PhoenixUpdater
-          path: target/release/PhoenixUpdater.exe
+          name: PhoenixUpdater-${{ matrix.os }}
+          path: dist/

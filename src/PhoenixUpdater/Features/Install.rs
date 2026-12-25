@@ -1,6 +1,7 @@
 use crate::contracts::{failure, fileinfo, installinfo, packageinfo, patchinfo, result};
-use crate::settings::{APP_DIRECTORY, EXECUTABLE, PACKAGE_FILE, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
-use crate::{archive, download, gate_patch, signature, verify};
+use crate::platform::EXECUTABLE;
+use crate::settings::{APP_DIRECTORY, PACKAGE_FILE, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
+use crate::{archive, download, gate_patch, platform, verify};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -30,19 +31,21 @@ fn make_staging(package: &packageinfo, package_path: &Path, staging: &Path) -> r
 	println!("Unpacking");
 	fs::create_dir(staging)?;
 	let files: Vec<fileinfo> = archive::extract_package(package_path, staging)?;
-
-	println!("Checking digital signatures");
-	files
-		.iter()
-		.filter(|file| signature::is_signed_type(&file.path))
-		.try_for_each(|file| signature::check_signature(staging, &file.path))?;
+	platform::check_signatures(staging, &files)?;
 
 	println!("Removing the access check");
 	let patches: Vec<patchinfo> = apply_gate_patch(staging)?;
-	let install: installinfo =
-		installinfo { version: package.version.clone(), package_sha256: package.sha256.clone(), files, patches };
+	let mut install: installinfo = installinfo {
+		version: package.version.clone(),
+		package_sha256: package.sha256.clone(),
+		files,
+		patches,
+		signed: Vec::new(),
+	};
 
 	println!("Comparing the result with the original");
+	verify::check_install(staging, &install)?;
+	install.signed = platform::apply_signature(staging)?;
 	verify::check_install(staging, &install)?;
 	fs::write(staging.join(STATE_FILE), serde_json::to_vec_pretty(&install)?)?;
 

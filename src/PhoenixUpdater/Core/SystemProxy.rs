@@ -1,5 +1,4 @@
 use std::ptr;
-use ureq::Proxy;
 use windows_sys::Win32::Foundation::GlobalFree;
 use windows_sys::Win32::Networking::WinHttp::{WINHTTP_CURRENT_USER_IE_PROXY_CONFIG, WinHttpGetIEProxyConfigForCurrentUser};
 
@@ -33,7 +32,7 @@ unsafe fn read_wide(text: *mut u16) -> Option<String>
 	}
 }
 
-fn get_system_setting() -> Option<String>
+pub fn get_system_setting() -> Option<String>
 {
 	let mut config: WINHTTP_CURRENT_USER_IE_PROXY_CONFIG = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG {
 		fAutoDetect: 0,
@@ -53,9 +52,4 @@ fn get_system_setting() -> Option<String>
 
 		read_wide(config.lpszProxy)
 	}
-}
-
-pub fn get_proxy() -> Option<Proxy>
-{
-	Proxy::try_from_env().or_else(|| Proxy::new(&read_proxy_address(&get_system_setting()?)?).ok())
 }

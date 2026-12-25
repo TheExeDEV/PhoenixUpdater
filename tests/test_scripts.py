@@ -119,7 +119,7 @@ class RepositoryTest(unittest.TestCase):
 		self.assertEqual(contexts, {"build (windows-latest)", "project rules"})
 		build = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 		self.assertIn("name: build (${{ matrix.os }})", build)
-		self.assertIn("os: [windows-latest]", build)
+		self.assertIn("os: [windows-latest, ", build)
 		self.assertIn("name: project rules", (ROOT / ".github/workflows/pull-request.yml").read_text(encoding="utf-8"))
 
 
