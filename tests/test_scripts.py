@@ -112,15 +112,13 @@ class RulesTest(unittest.TestCase):
 
 
 class RepositoryTest(unittest.TestCase):
-	def test_required_checks_exist_in_workflows(self):
-		ruleset = json.loads((ROOT / ".github/rulesets/master.json").read_text(encoding="utf-8"))
-		checks = next(rule for rule in ruleset["rules"] if rule["type"] == "required_status_checks")
-		contexts = {check["context"] for check in checks["parameters"]["required_status_checks"]}
-		self.assertEqual(contexts, {"build (windows-latest)", "project rules"})
-		build = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-		self.assertIn("name: build (${{ matrix.os }})", build)
-		self.assertIn("os: [windows-latest, ", build)
-		self.assertIn("name: project rules", (ROOT / ".github/workflows/pull-request.yml").read_text(encoding="utf-8"))
+	def test_rulesets_protect_history_and_tags(self):
+		for name, expected in (("master", {"deletion", "non_fast_forward"}), ("tags", {"update", "deletion", "non_fast_forward"})):
+			with self.subTest(name):
+				ruleset = json.loads((ROOT / f".github/rulesets/{name}.json").read_text(encoding="utf-8"))
+				self.assertEqual({rule["type"] for rule in ruleset["rules"]}, expected)
+				self.assertEqual(ruleset["enforcement"], "active")
+				self.assertEqual(ruleset["bypass_actors"], [])
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@ The tests work offline and do not need Discord. Every change in behavior needs a
 2. Make the change with its tests and add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md)
 3. Open the pull request and describe what it changes and why
 
-`build (windows-latest)` and `project rules` must pass, and one approving review is required.
+A pull request is merged after its checks pass.
 
 ## Releases
 
