@@ -1,6 +1,6 @@
 use phoenix_updater::contracts::{failure, fileinfo, installinfo, packageinfo, patchinfo, result};
 use phoenix_updater::platform::EXECUTABLE;
-use phoenix_updater::settings::{self, APP_DIRECTORY, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
+use phoenix_updater::settings::{self, APP_DIRECTORY, PATCH_REVISION, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
 use phoenix_updater::{archive, download, gate_patch, hash, install, verify};
 #[cfg(windows)]
 use phoenix_updater::{signature, system_proxy};
@@ -149,8 +149,14 @@ fn make_install(directory: &Path, extra: &[u8]) -> installinfo
 		fileinfo { path: EXECUTABLE.to_owned(), sha256: hash::get_bytes_hash(&original) },
 		fileinfo { path: "extra.dll".to_owned(), sha256: hash::get_bytes_hash(extra) },
 	];
-	let install: installinfo =
-		installinfo { version: "1".to_owned(), package_sha256: HASH.to_owned(), files, patches, signed: Vec::new() };
+	let install: installinfo = installinfo {
+		version: "1".to_owned(),
+		package_sha256: HASH.to_owned(),
+		files,
+		patches,
+		signed: Vec::new(),
+		revision: PATCH_REVISION,
+	};
 	fs::write(directory.join(STATE_FILE), serde_json::to_vec(&install).unwrap()).unwrap();
 
 	install
@@ -283,6 +289,24 @@ fn reads_state_of_older_versions()
 	let json: String = format!(r#"{{"version":"1","package_sha256":"{HASH}","files":[],"patches":[]}}"#);
 	let install: installinfo = serde_json::from_str(&json).unwrap();
 	assert!(install.signed.is_empty());
+	assert_eq!(install.revision, 0);
+}
+
+#[test]
+fn reinstalls_after_patch_changes()
+{
+	let sandbox: sandbox = sandbox::from_name("revision");
+	let mut install: installinfo = make_install(&sandbox.path, b"library");
+	let mut package: packageinfo =
+		packageinfo { version: "1".to_owned(), url: String::new(), sha256: HASH.to_owned(), size: 1 };
+	assert!(verify::is_current(&install, &package));
+
+	install.revision = 0;
+	assert!(!verify::is_current(&install, &package));
+
+	install.revision = PATCH_REVISION;
+	package.sha256 = hash::get_bytes_hash(b"new package");
+	assert!(!verify::is_current(&install, &package));
 }
 
 #[test]

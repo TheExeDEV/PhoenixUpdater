@@ -1,5 +1,5 @@
 use phoenix_updater::contracts::patchinfo;
-use phoenix_updater::gate_patch;
+use phoenix_updater::{build_timer, gate_patch};
 
 const NAME: &str = "2026-12-phoenix-app-access-desktop";
 const FUNCTION_SIZE: usize = 0x40;
@@ -258,6 +258,70 @@ fn finds_gates_in_mac_programs()
 
 	assert!(gate_patch::find_gates(&make_mach(NAME, &[1], 3, MACH_ARM64, 1)).is_err());
 	assert!(gate_patch::find_gates(&make_mach(NAME, &[1], 3, 7, 6)).is_err());
+}
+
+fn set_x64_timer(image: &mut [u8], start: usize, jump: u8)
+{
+	set_bytes(image, start, &[0x80, 0x7e, 0x11, 0x00, jump, 0x1d]);
+	set_bytes(image, start + 0x20, &[0x48, 0x05, 0x00, 0x08, 0x19, 0x48]);
+	set_bytes(image, start + 0x60, &[0x48, 0x3d, 0x00, 0x84, 0x0c, 0x24]);
+}
+
+fn set_arm64_timer(image: &mut [u8], start: usize, test: u32)
+{
+	let instructions: [(usize, u32); 6] =
+		[(0, 0x3940_4409), (4, test), (0x20, 0x5281_0009), (0x24, 0x72a9_0329), (0x60, 0x5290_800a), (0x64, 0x72a4_818a)];
+
+	for (offset, instruction) in instructions
+	{
+		set_u32(image, start + offset, instruction);
+	}
+}
+
+fn check_switches(image: &[u8], expected: &[(usize, &[u8])])
+{
+	let switches: Vec<patchinfo> = build_timer::find_switches(image).unwrap();
+	let found: Vec<(usize, &[u8])> = switches.iter().map(|patch| (patch.offset, patch.patched.as_slice())).collect();
+	assert_eq!(found, expected);
+
+	let mut patches: Vec<patchinfo> = gate_patch::find_gates(image).unwrap();
+	patches.extend(switches);
+	let mut patched: Vec<u8> = image.to_vec();
+	gate_patch::apply_patches(&mut patched, &patches).unwrap();
+	assert!(build_timer::find_switches(&patched).is_err());
+
+	gate_patch::rem_patches(&mut patched, &patches).unwrap();
+	assert_eq!(patched, image);
+}
+
+#[test]
+fn finds_timer_switches()
+{
+	let first: usize = TEXT_OFFSET + 0x100;
+	let second: usize = TEXT_OFFSET + 0x300;
+
+	for original in [make_elf(NAME, &[1], 3), make_mach(NAME, &[1], 3, MACH_X64, 6)]
+	{
+		let mut image: Vec<u8> = original;
+		assert!(build_timer::find_switches(&image).is_err());
+
+		set_x64_timer(&mut image, first, 0x74);
+		assert!(build_timer::find_switches(&image).is_err());
+
+		set_x64_timer(&mut image, second, 0x75);
+		check_switches(&image, &[(first + 4, &[0x90, 0x90]), (second + 4, &[0xeb, 0x1d])]);
+
+		set_x64_timer(&mut image, second, 0x7f);
+		assert!(build_timer::find_switches(&image).is_err());
+	}
+
+	let mut image: Vec<u8> = make_mach(NAME, &[1], 3, MACH_ARM64, 6);
+	set_arm64_timer(&mut image, first, 0x3600_0069);
+	set_arm64_timer(&mut image, second, 0x3600_0089);
+	check_switches(&image, &[(first + 4, &[0x1f, 0x20, 0x03, 0xd5]), (second + 4, &[0x1f, 0x20, 0x03, 0xd5])]);
+
+	set_arm64_timer(&mut image, second, 0x3600_0088);
+	assert!(build_timer::find_switches(&image).is_err());
 }
 
 #[test]

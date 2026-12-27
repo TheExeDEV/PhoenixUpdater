@@ -58,7 +58,7 @@ fn invoke_update(options: &optionsinfo) -> result<()>
 	let _lock: File = make_lock(&options.root)?;
 	let directory: PathBuf = options.root.join(APP_DIRECTORY);
 	let package: packageinfo = download::get_latest_package()?;
-	let is_current: bool = verify::read_install(&directory).is_ok_and(|current| current.package_sha256 == package.sha256);
+	let is_current: bool = verify::read_install(&directory).is_ok_and(|current| verify::is_current(&current, &package));
 
 	if is_current && get_verified_install(&directory).is_ok()
 	{

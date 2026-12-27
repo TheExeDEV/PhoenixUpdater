@@ -12,6 +12,8 @@ pub const BODY_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 pub const DOWNLOAD_ATTEMPTS: u32 = 3;
 pub const BUFFER_SIZE: usize = 1024 * 1024;
 
+pub const PATCH_REVISION: u32 = 1;
+
 pub const APP_DIRECTORY: &str = "DiscordPhoenix";
 pub const STAGING_DIRECTORY: &str = "DiscordPhoenix.staging";
 pub const PREVIOUS_DIRECTORY: &str = "DiscordPhoenix.previous";

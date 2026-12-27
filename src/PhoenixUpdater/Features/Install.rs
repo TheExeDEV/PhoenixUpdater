@@ -1,7 +1,7 @@
 use crate::contracts::{failure, fileinfo, installinfo, packageinfo, patchinfo, result};
 use crate::platform::EXECUTABLE;
-use crate::settings::{APP_DIRECTORY, PACKAGE_FILE, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
-use crate::{archive, download, gate_patch, platform, verify};
+use crate::settings::{APP_DIRECTORY, PACKAGE_FILE, PATCH_REVISION, PREVIOUS_DIRECTORY, STAGING_DIRECTORY, STATE_FILE};
+use crate::{archive, build_timer, download, gate_patch, platform, verify};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -15,11 +15,18 @@ fn rem_directory(directory: &Path) -> result<()>
 	Ok(())
 }
 
-fn apply_gate_patch(staging: &Path) -> result<Vec<patchinfo>>
+fn apply_code_patches(staging: &Path) -> result<Vec<patchinfo>>
 {
 	let executable: PathBuf = staging.join(EXECUTABLE);
 	let mut bytes: Vec<u8> = fs::read(&executable)?;
-	let patches: Vec<patchinfo> = gate_patch::find_gates(&bytes)?;
+	let mut patches: Vec<patchinfo> = gate_patch::find_gates(&bytes)?;
+
+	match build_timer::find_switches(&bytes)
+	{
+		Ok(switches) => patches.extend(switches),
+		Err(error) => println!("The build expiry timer stays on: {error}"),
+	}
+
 	gate_patch::apply_patches(&mut bytes, &patches)?;
 	fs::write(&executable, &bytes)?;
 
@@ -33,14 +40,15 @@ fn make_staging(package: &packageinfo, package_path: &Path, staging: &Path) -> r
 	let files: Vec<fileinfo> = archive::extract_package(package_path, staging)?;
 	platform::check_signatures(staging, &files)?;
 
-	println!("Removing the access check");
-	let patches: Vec<patchinfo> = apply_gate_patch(staging)?;
+	println!("Removing the access check and the build expiry timer");
+	let patches: Vec<patchinfo> = apply_code_patches(staging)?;
 	let mut install: installinfo = installinfo {
 		version: package.version.clone(),
 		package_sha256: package.sha256.clone(),
 		files,
 		patches,
 		signed: Vec::new(),
+		revision: PATCH_REVISION,
 	};
 
 	println!("Comparing the result with the original");

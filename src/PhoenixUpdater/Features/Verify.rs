@@ -1,6 +1,6 @@
-use crate::contracts::{failure, fileinfo, installinfo, result};
+use crate::contracts::{failure, fileinfo, installinfo, packageinfo, result};
 use crate::platform::EXECUTABLE;
-use crate::settings::STATE_FILE;
+use crate::settings::{PATCH_REVISION, STATE_FILE};
 use crate::{archive, gate_patch, hash};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,11 @@ pub fn read_install(directory: &Path) -> result<installinfo>
 	}
 
 	Ok(serde_json::from_slice(&fs::read(path)?)?)
+}
+
+pub fn is_current(install: &installinfo, package: &packageinfo) -> bool
+{
+	install.package_sha256 == package.sha256 && install.revision == PATCH_REVISION
 }
 
 fn check_file(directory: &Path, install: &installinfo, file: &fileinfo) -> result<()>

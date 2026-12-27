@@ -3,7 +3,7 @@
 A single executable that installs, updates, verifies and starts Discord Phoenix on Windows, macOS and Linux.
 
 > [!WARNING]
-> PhoenixUpdater removes the client-side Phoenix access check, so the result is a modified client. Modified clients are against the Discord terms of service and can put your account at risk. This project is not affiliated with Discord.
+> PhoenixUpdater removes the client-side Phoenix access check and the build expiry timer, so the result is a modified client. Modified clients are against the Discord terms of service and can put your account at risk. This project is not affiliated with Discord.
 
 ## Install
 
@@ -61,9 +61,10 @@ The `HTTPS_PROXY` variable is respected on every system, and the system proxy se
 3. Checks the SHA-256 of the package before unpacking it.
 4. Checks the digital signatures. Windows accepts only Discord and Microsoft, macOS only Discord. Discord does not sign its Linux files, so there the SHA-256 is the only check.
 5. Replaces the first instructions of the functions that read the Phoenix access experiment. An unfamiliar build is refused.
-6. Compares the result with the original files.
-7. On macOS, signs the changed app locally, because Apple Silicon does not start changed programs otherwise.
-8. Swaps the versions. The previous version stays in `DiscordPhoenix.previous`.
+6. Turns off the timer that makes a build expire after 14 days, using the switch Discord has for it. If the timer is not found, the app is installed with the timer on and a message says so.
+7. Compares the result with the original files.
+8. On macOS, signs the changed app locally, because Apple Silicon does not start changed programs otherwise.
+9. Swaps the versions. The previous version stays in `DiscordPhoenix.previous`.
 
 It does not read Discord accounts or tokens, change the registry, request administrator rights or send any data of its own.
 
@@ -73,6 +74,7 @@ It does not read Discord accounts or tokens, change the registry, request admini
 - On macOS the changed app loses access to the Discord keychain items, so you may have to sign in again. Camera, microphone and screen recording permissions are asked again after an update.
 - Discord has its own integrity checks, and its crash reports can show that the client was changed. PhoenixUpdater does not touch them.
 - There is no ARM build for Linux, because Discord does not update its own.
+- A build with the timer off does not expire on its own, but Discord can still stop supporting old versions on its servers. Keep starting the app through PhoenixUpdater to get updates.
 - If Discord moves the access check to the server, the patch stops working.
 
 ## Build

@@ -43,6 +43,8 @@ pub struct installinfo
 	pub patches: Vec<patchinfo>,
 	#[serde(default)]
 	pub signed: Vec<fileinfo>,
+	#[serde(default)]
+	pub revision: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

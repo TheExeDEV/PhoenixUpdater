@@ -45,6 +45,9 @@ pub mod mach_image;
 #[path = "Features/GatePatch.rs"]
 pub mod gate_patch;
 
+#[path = "Features/BuildTimer.rs"]
+pub mod build_timer;
+
 #[path = "Features/Verify.rs"]
 pub mod verify;
 

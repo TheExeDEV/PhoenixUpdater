@@ -4,6 +4,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-27
+
+### Added
+
+- Discord Phoenix no longer shows "This build expires in 7 days" and does not expire 14 days after the build date
+
+### Changed
+
+- An installation made by an older PhoenixUpdater is downloaded and patched again once, even when the Discord version is the same
+
 ## [0.0.2] - 2026-12-25
 
 ### Added
